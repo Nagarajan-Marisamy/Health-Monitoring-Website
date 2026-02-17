@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Live Health Monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  margin: 0;
+  font-family: 'Segoe UI', sans-serif;
+  background: radial-gradient(circle at top, #0f2027, #203a43, #2c5364);
+  color: #fff;
+  text-align: center;
+}
+
+h1 {
+  margin: 20px 0;
+  letter-spacing: 1px;
+}
+
+.container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+
+.card {
+  width: 220px;
+  height: 150px;
+  border-radius: 15px;
+  background: rgba(255,255,255,0.1);
+  box-shadow: 0 0 25px rgba(0,255,255,0.2);
+  backdrop-filter: blur(10px);
+  animation: fadeIn 1s ease;
+}
+
+.card h2 {
+  margin-top: 15px;
+  font-size: 18px;
+}
+
+.value {
+  font-size: 42px;
+  font-weight: bold;
+  margin-top: 10px;
+}
+
+/* Pulse Animation */
+.pulse {
+  animation: pulse 1.2s infinite;
+  color: #ff4c4c;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+/* Temperature Bar */
+.temp-bar {
+  width: 80%;
+  height: 12px;
+  background: #222;
+  border-radius: 10px;
+  margin: 10px auto;
+  overflow: hidden;
+}
+
+.temp-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #00f260, #0575e6);
+  transition: width 0.5s ease;
+}
+
+/* Graph */
+.graph-box {
+  width: 90%;
+  max-width: 700px;
+  margin: 30px auto;
+  background: rgba(255,255,255,0.08);
+  padding: 15px;
+  border-radius: 15px;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(15px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+</style>
+</head>
+
+<body>
+
+<h1>🩺 Live Health Monitoring Dashboard</h1>
+
+<div class="container">
+  <div class="card">
+    <h2>Heart Rate</h2>
+    <div class="value pulse" id="bpm">--</div>
+    <small>BPM</small>
+  </div>
+
+  <div class="card">
+    <h2>SpO₂</h2>
+    <div class="value" style="color:#00ffcc" id="spo2">--</div>
+    <small>%</small>
+  </div>
+
+  <div class="card">
+    <h2>Body Temp</h2>
+    <div class="value" id="temp">--</div>
+    <div class="temp-bar">
+      <div class="temp-fill" id="tempFill"></div>
+    </div>
+    <small>°C</small>
+  </div>
+</div>
+
+<div class="graph-box">
+  <canvas id="healthChart"></canvas>
+</div>
+
+<script>
+const channelID = 3266856;
+const url = `https://api.thingspeak.com/channels/${channelID}/feeds.json?results=10`;
+
+const bpmEl = document.getElementById("bpm");
+const spo2El = document.getElementById("spo2");
+const tempEl = document.getElementById("temp");
+const tempFill = document.getElementById("tempFill");
+
+let labels = [];
+let bpmData = [];
+let spo2Data = [];
+let tempData = [];
+
+const ctx = document.getElementById('healthChart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [
+      {
+        label: 'BPM',
+        data: bpmData,
+        borderColor: '#ff4c4c',
+        tension: 0.4
+      },
+      {
+        label: 'SpO₂',
+        data: spo2Data,
+        borderColor: '#00ffcc',
+        tension: 0.4
+      },
+      {
+        label: 'Temp (°C)',
+        data: tempData,
+        borderColor: '#00aaff',
+        tension: 0.4
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { labels: { color: '#fff' } }
+    },
+    scales: {
+      x: { ticks: { color: '#ccc' } },
+      y: { ticks: { color: '#ccc' } }
+    }
+  }
+});
+
+async function fetchData() {
+  const res = await fetch(url);
+  const data = await res.json();
+  const feeds = data.feeds;
+
+  labels.length = bpmData.length = spo2Data.length = tempData.length = 0;
+
+  feeds.forEach(f => {
+    labels.push(f.created_at.slice(11, 19));
+    bpmData.push(Number(f.field1));
+    spo2Data.push(Number(f.field2));
+    tempData.push(Number(f.field3));
+  });
+
+  const last = feeds[feeds.length - 1];
+  bpmEl.textContent = last.field1 || "--";
+  spo2El.textContent = last.field2 || "--";
+  tempEl.textContent = last.field3 || "--";
+
+  tempFill.style.width = Math.min((last.field3 / 45) * 100, 100) + "%";
+
+  chart.update();
+}
+
+fetchData();
+setInterval(fetchData, 5000); // auto refresh every 5 sec
+</script>
+
+</body>
+</html>
